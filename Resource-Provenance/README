@@ -1,0 +1,330 @@
+# Mineral Supply Chain Provenance System
+
+A comprehensive blockchain-based tracking system for mineral extraction, processing, quality assurance, transportation, and delivery built on the Stacks blockchain using Clarity smart contracts.
+
+## Overview
+This smart contract provides complete transparency and traceability from mine to market by maintaining an immutable record of custody transfers, status updates, and quality verifications throughout the entire supply chain lifecycle.
+
+## Features
+-  **Role-Based Access Control**: Five distinct participant roles with specific permissions
+-  **Batch Tracking**: Complete lifecycle tracking from extraction to delivery
+-  **Immutable Audit Trail**: Every transaction and state change is permanently recorded
+-  **Custody Management**: Secure transfer of custody between authorized participants
+-  **Quality Assurance**: Built-in quality verification stages
+-  **Quantity Adjustments**: Track quantity changes during processing
+-  **Access Revocation**: Admin ability to deactivate and reactivate participants
+
+## Supply Chain Stages
+
+1. **STAGE-EXTRACTED (u1)**: Initial mining/extraction
+2. **STAGE-PROCESSED (u2)**: Processing and refinement
+3. **STAGE-QUALITY-VERIFIED (u3)**: Quality assurance checks
+4. **STAGE-IN-TRANSIT (u4)**: Transportation
+5. **STAGE-DELIVERED (u5)**: Final delivery to end receiver
+
+## Participant Roles
+
+1. **ROLE-MINING-OPERATOR (u1)**: Authorized to initiate mineral batches
+2. **ROLE-PROCESSING-FACILITY (u2)**: Can process batches and adjust quantities
+3. **ROLE-QUALITY-ASSURANCE (u3)**: Performs quality verification and can adjust quantities
+4. **ROLE-LOGISTICS-PROVIDER (u4)**: Handles transportation
+5. **ROLE-END-RECEIVER (u5)**: Final recipient of the mineral batch
+
+## Contract Functions
+### Administrative Functions
+
+#### `register-supply-chain-participant`
+```clarity
+(register-supply-chain-participant 
+  (wallet-address principal)
+  (organization-name (string-ascii 50))
+  (assigned-role uint)
+)
+```
+Registers a new participant in the supply chain. Only callable by contract deployer.
+
+**Parameters:**
+- `wallet-address`: Blockchain address of the participant
+- `organization-name`: Name of the organization (max 50 characters)
+- `assigned-role`: Role identifier (1-5)
+
+**Returns:** `(ok participant-id)` on success
+
+#### `revoke-participant-access`
+```clarity
+(revoke-participant-access (participant-identifier uint))
+```
+Deactivates a participant's access. Only callable by contract deployer.
+
+#### `reactivate-participant-access`
+```clarity
+(reactivate-participant-access (participant-identifier uint))
+```
+Reactivates a previously deactivated participant. Only callable by contract deployer.
+
+### Batch Management Functions
+
+#### `initiate-mineral-batch`
+```clarity
+(initiate-mineral-batch
+  (mineral-classification (string-ascii 30))
+  (batch-quantity uint)
+  (measurement-unit (string-ascii 10))
+  (extraction-location (string-ascii 100))
+  (event-description (string-ascii 200))
+)
+```
+Creates a new mineral batch. Only callable by MINING-OPERATOR role.
+
+**Parameters:**
+- `mineral-classification`: Type of mineral (e.g., "Gold Ore", "Copper")
+- `batch-quantity`: Initial quantity
+- `measurement-unit`: Unit of measurement (e.g., "kg", "tons")
+- `extraction-location`: Geographic location of extraction
+- `event-description`: Description of the extraction event
+
+**Returns:** `(ok batch-id)` on success
+
+#### `advance-batch-stage`
+```clarity
+(advance-batch-stage
+  (batch-identifier uint)
+  (next-stage uint)
+  (geographical-location (string-ascii 100))
+  (event-description (string-ascii 200))
+)
+```
+Moves a batch to the next stage in the supply chain. Role-specific authorization required.
+
+**Stage-Role Mapping:**
+- STAGE-PROCESSED → ROLE-PROCESSING-FACILITY
+- STAGE-QUALITY-VERIFIED → ROLE-QUALITY-ASSURANCE
+- STAGE-IN-TRANSIT → ROLE-LOGISTICS-PROVIDER
+- STAGE-DELIVERED → ROLE-END-RECEIVER
+
+#### `transfer-batch-custody`
+```clarity
+(transfer-batch-custody
+  (batch-identifier uint)
+  (new-custody-holder principal)
+  (geographical-location (string-ascii 100))
+  (event-description (string-ascii 200))
+)
+```
+Transfers custody of a batch to another participant. Current custody holder must be the caller.
+
+#### `adjust-batch-quantity`
+```clarity
+(adjust-batch-quantity
+  (batch-identifier uint)
+  (updated-quantity uint)
+  (event-description (string-ascii 200))
+)
+```
+Updates the quantity of a batch. Only callable by PROCESSING-FACILITY or QUALITY-ASSURANCE roles.
+
+### Read-Only Functions
+
+#### `get-participant-details`
+```clarity
+(get-participant-details (participant-identifier uint))
+```
+Returns complete information about a registered participant.
+
+#### `lookup-participant-by-address`
+```clarity
+(lookup-participant-by-address (wallet-address principal))
+```
+Retrieves participant information using their wallet address.
+
+#### `get-mineral-batch-info`
+```clarity
+(get-mineral-batch-info (batch-identifier uint))
+```
+Returns complete information about a mineral batch.
+
+#### `get-audit-event`
+```clarity
+(get-audit-event (batch-identifier uint) (event-sequence uint))
+```
+Retrieves a specific audit trail event.
+
+#### `get-total-audit-events`
+```clarity
+(get-total-audit-events (batch-identifier uint))
+```
+Returns the total number of audit events for a batch.
+
+#### `get-total-batches-created`
+```clarity
+(get-total-batches-created)
+```
+Returns the total number of mineral batches created.
+
+#### `get-total-participants-registered`
+```clarity
+(get-total-participants-registered)
+```
+Returns the total number of registered participants.
+
+## Error Codes
+| Code | Constant | Description |
+|------|----------|-------------|
+| u100 | ERR-OWNER-ONLY | Action restricted to contract deployer |
+| u101 | ERR-NOT-FOUND | Requested resource not found |
+| u102 | ERR-UNAUTHORIZED-ACCESS | Caller lacks required permissions |
+| u103 | ERR-INVALID-STATUS-CODE | Invalid supply chain stage |
+| u104 | ERR-ALREADY-EXISTS | Participant already registered |
+| u105 | ERR-INVALID-QUANTITY | Quantity must be greater than zero |
+| u106 | ERR-INVALID-PARTICIPANT-ROLE | Invalid role identifier |
+| u107 | ERR-PARTICIPANT-INACTIVE | Participant has been deactivated |
+| u108 | ERR-WRONG-CUSTODY-HOLDER | Caller is not current custody holder |
+| u109 | ERR-INVALID-INPUT | Invalid input parameter |
+
+## Usage Example
+### 1. Register Participants (Deployer Only)
+
+```clarity
+;; Register a mining company
+(contract-call? .ore-custody-log register-supply-chain-participant
+  'ST1MINING-COMPANY-ADDRESS
+  "Acme Mining Co."
+  u1  ;; ROLE-MINING-OPERATOR
+)
+
+;; Register a processing facility
+(contract-call? .ore-custody-log register-supply-chain-participant
+  'ST1PROCESSING-FACILITY-ADDRESS
+  "Global Refiners Ltd."
+  u2  ;; ROLE-PROCESSING-FACILITY
+)
+
+;; Register a quality assurance lab
+(contract-call? .ore-custody-log register-supply-chain-participant
+  'ST1QA-LAB-ADDRESS
+  "Quality Minerals Lab"
+  u3  ;; ROLE-QUALITY-ASSURANCE
+)
+
+;; Register a logistics provider
+(contract-call? .ore-custody-log register-supply-chain-participant
+  'ST1LOGISTICS-ADDRESS
+  "Express Cargo Services"
+  u4  ;; ROLE-LOGISTICS-PROVIDER
+)
+
+;; Register an end receiver
+(contract-call? .ore-custody-log register-supply-chain-participant
+  'ST1RECEIVER-ADDRESS
+  "Manufacturing Corp"
+  u5  ;; ROLE-END-RECEIVER
+)
+```
+
+### 2. Create a Mineral Batch (Mining Operator)
+
+```clarity
+(contract-call? .ore-custody-log initiate-mineral-batch
+  "Gold Ore"
+  u5000  ;; 5000 kg
+  "kg"
+  "Northern Mining District, Site 12A"
+  "Extracted from vein deposit using environmentally compliant methods"
+)
+;; Returns: (ok u1) - Batch ID 1 created
+```
+
+### 3. Advance Through Supply Chain Stages
+
+```clarity
+;; Processing Facility processes the batch
+(contract-call? .ore-custody-log advance-batch-stage
+  u1  ;; batch-identifier
+  u2  ;; STAGE-PROCESSED
+  "Central Processing Plant, Building 3"
+  "Gold ore refined to 95% purity"
+)
+
+;; Quality Assurance verifies the batch
+(contract-call? .ore-custody-log advance-batch-stage
+  u1
+  u3  ;; STAGE-QUALITY-VERIFIED
+  "Quality Lab, Station 7"
+  "Passed all quality standards - Grade A certification"
+)
+
+;; Logistics Provider takes custody for transport
+(contract-call? .ore-custody-log advance-batch-stage
+  u1
+  u4  ;; STAGE-IN-TRANSIT
+  "Distribution Center Alpha"
+  "Loaded onto secure transport vehicle #TX-4421"
+)
+
+;; End Receiver confirms delivery
+(contract-call? .ore-custody-log advance-batch-stage
+  u1
+  u5  ;; STAGE-DELIVERED
+  "Manufacturing Facility, Dock 15"
+  "Received and verified - all seals intact"
+)
+```
+
+### 4. Transfer Custody
+
+```clarity
+;; Current holder transfers to another participant
+(contract-call? .ore-custody-log transfer-batch-custody
+  u1  ;; batch-identifier
+  'ST1NEW-CUSTODY-HOLDER-ADDRESS
+  "Transfer Station Bravo"
+  "Custody transferred for specialized processing"
+)
+```
+
+### 5. Adjust Quantity (Processing/QA Only)
+
+```clarity
+;; Processing facility adjusts quantity after refinement
+(contract-call? .ore-custody-log adjust-batch-quantity
+  u1  ;; batch-identifier
+  u4750  ;; New quantity after processing losses
+  "5% material loss during refinement process - normal range"
+)
+```
+
+### 6. Query Batch Information
+
+```clarity
+;; Get current batch status
+(contract-call? .ore-custody-log get-mineral-batch-info u1)
+
+;; Get audit trail event count
+(contract-call? .ore-custody-log get-total-audit-events u1)
+
+;; Get specific audit event
+(contract-call? .ore-custody-log get-audit-event u1 u1)
+
+;; Look up participant by address
+(contract-call? .ore-custody-log lookup-participant-by-address 'ST1MINING-COMPANY-ADDRESS)
+```
+
+## Security Features
+
+- **Role-Based Authorization**: Each action is restricted to specific roles
+- **Custody Validation**: Only current custody holder can transfer or modify batches
+- **Participant Verification**: All participants must be registered and active
+- **Input Validation**: All inputs are validated before processing
+- **Immutable Audit Trail**: Complete history of all transactions
+- **Deployer Controls**: Only deployer can register/deactivate participants
+
+## Data Structures
+
+### Participant Registry
+Stores information about registered supply chain participants including their role, organization name, and active status.
+
+### Mineral Batch Registry
+Tracks complete batch information including classification, quantity, location, stage, and custody.
+
+### Supply Chain Audit Log
+Maintains an immutable record of every event in the batch lifecycle with timestamps and descriptions.
